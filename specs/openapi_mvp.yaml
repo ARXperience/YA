@@ -1,0 +1,441 @@
+openapi: 3.0.3
+info:
+  title: Food Delivery Platform API (MVP)
+  version: 0.1.0
+  description: |
+    Core endpoints for a three‑sided marketplace (customers, merchants, couriers).
+    Includes cart/checkout, orders, payments, dispatch, tracking, and notifications (webhooks).
+servers:
+  - url: https://api.example.com
+tags:
+  - name: Auth
+  - name: Customers
+  - name: Merchants
+  - name: Couriers
+  - name: Catalog
+  - name: Cart
+  - name: Orders
+  - name: Payments
+  - name: Dispatch
+  - name: Webhooks
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with phone/email and OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthToken'
+
+  /customers/me:
+    get:
+      tags: [Customers]
+      summary: Get my profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+
+  /catalog/restaurants:
+    get:
+      tags: [Catalog]
+      summary: List restaurants near a point with filters & ranking
+      parameters:
+        - in: query
+          name: lat
+          schema: { type: number, format: float }
+          required: true
+        - in: query
+          name: lng
+          schema: { type: number, format: float }
+          required: true
+        - in: query
+          name: radius_km
+          schema: { type: number, default: 3 }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [relevance, eta, rating, price] }
+      responses:
+        '200':
+          description: List of restaurants
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Restaurant' }
+
+  /catalog/restaurants/{id}/menu:
+    get:
+      tags: [Catalog]
+      summary: Get menu by restaurant id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Menu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+
+  /cart/price:
+    post:
+      tags: [Cart]
+      summary: Price a cart (taxes, fees, ETA)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartPriceRequest'
+      responses:
+        '200':
+          description: Price breakdown and ETA
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartPriceResponse'
+
+  /orders:
+    post:
+      tags: [Orders]
+      summary: Create an order (idempotent)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /orders/{orderId}/tracking:
+    get:
+      tags: [Orders]
+      summary: Streaming tracking for an order
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current state and GPS traces
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTracking'
+
+  /payments/authorize:
+    post:
+      tags: [Payments]
+      summary: Authorize a payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentAuthorizationRequest'
+      responses:
+        '200':
+          description: Payment auth result (3DS may be required)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAuthorizationResponse'
+
+  /dispatch/offer:
+    post:
+      tags: [Dispatch]
+      summary: Internal endpoint to score candidate couriers for an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DispatchOfferRequest'
+      responses:
+        '200':
+          description: Ranked couriers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DispatchOfferResponse'
+
+  /webhooks/merchant-order-status:
+    post:
+      tags: [Webhooks]
+      summary: Merchant webhook to update order status (ready/picked_up/etc.)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantOrderStatusWebhook'
+      responses:
+        '204':
+          description: Accepted
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [identifier, otp]
+      properties:
+        identifier: { type: string, description: "phone or email" }
+        otp: { type: string }
+        device_fingerprint: { type: string }
+    AuthToken:
+      type: object
+      properties:
+        access_token: { type: string }
+        expires_in: { type: integer }
+    Customer:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        addresses:
+          type: array
+          items: { $ref: '#/components/schemas/Address' }
+    Address:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        line1: { type: string }
+        instructions: { type: string }
+
+    Restaurant:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        rating: { type: number }
+        price_tier: { type: integer, minimum: 1, maximum: 4 }
+        eta_minutes: { type: integer }
+        distance_km: { type: number }
+        is_open: { type: boolean }
+        cuisines: { type: array, items: { type: string } }
+        location: { $ref: '#/components/schemas/LatLng' }
+
+    Menu:
+      type: object
+      properties:
+        restaurant_id: { type: string }
+        sections:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              items:
+                type: array
+                items: { $ref: '#/components/schemas/MenuItem' }
+    MenuItem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        price: { type: number }
+        image_url: { type: string }
+        available: { type: boolean }
+        modifiers:
+          type: array
+          items: { $ref: '#/components/schemas/ModifierGroup' }
+    ModifierGroup:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        min: { type: integer }
+        max: { type: integer }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              price: { type: number }
+
+    CartPriceRequest:
+      type: object
+      required: [restaurant_id, items, delivery_address]
+      properties:
+        restaurant_id: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id: { type: string }
+              qty: { type: integer }
+              selected_modifier_option_ids:
+                type: array
+                items: { type: string }
+        delivery_address: { $ref: '#/components/schemas/Address' }
+        tip_amount: { type: number }
+        promo_code: { type: string }
+    CartPriceResponse:
+      type: object
+      properties:
+        subtotal: { type: number }
+        taxes: { type: number }
+        delivery_fee: { type: number }
+        service_fee: { type: number }
+        discount: { type: number }
+        total: { type: number }
+        eta_minutes: { type: integer }
+
+    CreateOrderRequest:
+      type: object
+      required: [customer_id, restaurant_id, items, payment_method]
+      properties:
+        customer_id: { type: string }
+        restaurant_id: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id: { type: string }
+              qty: { type: integer }
+              selected_modifier_option_ids:
+                type: array
+                items: { type: string }
+        payment_method:
+          type: string
+          enum: [card, wallet, cash]
+        delivery_address: { $ref: '#/components/schemas/Address' }
+        note: { type: string }
+
+    Order:
+      type: object
+      properties:
+        id: { type: string }
+        status:
+          type: string
+          enum: [placed, accepted, preparing, courier_assigned, pickup, en_route, delivered, canceled]
+        total: { type: number }
+        created_at: { type: string, format: date-time }
+        shipment: { $ref: '#/components/schemas/Shipment' }
+
+    Shipment:
+      type: object
+      properties:
+        id: { type: string }
+        courier_id: { type: string }
+        pickup_eta: { type: string, format: date-time }
+        dropoff_eta: { type: string, format: date-time }
+        courier_location: { $ref: '#/components/schemas/LatLng' }
+
+    OrderTracking:
+      type: object
+      properties:
+        order_id: { type: string }
+        status_history:
+          type: array
+          items:
+            type: object
+            properties:
+              status: { type: string }
+              timestamp: { type: string, format: date-time }
+        polyline: { type: string, description: "Encoded polyline of route" }
+
+    PaymentAuthorizationRequest:
+      type: object
+      required: [order_id, amount, currency, method_token]
+      properties:
+        order_id: { type: string }
+        amount: { type: number }
+        currency: { type: string, example: "USD" }
+        method_token: { type: string }
+        three_ds_required: { type: boolean, default: false }
+
+    PaymentAuthorizationResponse:
+      type: object
+      properties:
+        status: { type: string, enum: [authorized, declined, challenge_required, error] }
+        auth_id: { type: string }
+        redirect_url: { type: string }
+
+    DispatchOfferRequest:
+      type: object
+      properties:
+        order_id: { type: string }
+        restaurant_location: { $ref: '#/components/schemas/LatLng' }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              courier_id: { type: string }
+              vehicle_type: { type: string, enum: [bike, moto, car] }
+              location: { $ref: '#/components/schemas/LatLng' }
+              reliability_score: { type: number, minimum: 0, maximum: 1 }
+    DispatchOfferResponse:
+      type: object
+      properties:
+        ranked:
+          type: array
+          items:
+            type: object
+            properties:
+              courier_id: { type: string }
+              score: { type: number }
+
+    MerchantOrderStatusWebhook:
+      type: object
+      properties:
+        order_id: { type: string }
+        status: { type: string, enum: [accepted, preparing, ready_for_pickup, canceled] }
+        restaurant_prep_minutes_bump: { type: integer }
+
+    LatLng:
+      type: object
+      properties:
+        lat: { type: number }
+        lng: { type: number }

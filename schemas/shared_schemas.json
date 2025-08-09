@@ -1,0 +1,106 @@
+{
+  "$id": "https://example.com/schemas/food-delivery.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Food Delivery Shared Schemas",
+  "type": "object",
+  "definitions": {
+    "IdempotencyKey": {
+      "type": "string",
+      "minLength": 8
+    },
+    "UUID": {
+      "type": "string",
+      "pattern": "^[a-f0-9\\-]{36}$"
+    },
+    "Money": {
+      "type": "number",
+      "minimum": 0
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "LatLng": {
+      "type": "object",
+      "properties": {
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "lat",
+        "lng"
+      ]
+    },
+    "OrderEvent": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "$ref": "#/definitions/UUID"
+        },
+        "order_id": {
+          "$ref": "#/definitions/UUID"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "PLACED",
+            "ACCEPTED",
+            "PREPARING",
+            "COURIER_ASSIGNED",
+            "PICKUP",
+            "EN_ROUTE",
+            "DELIVERED",
+            "CANCELED"
+          ]
+        },
+        "payload": {
+          "type": "object"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/Timestamp"
+        }
+      },
+      "required": [
+        "event_id",
+        "order_id",
+        "type",
+        "occurred_at"
+      ]
+    },
+    "CourierLocationPing": {
+      "type": "object",
+      "properties": {
+        "courier_id": {
+          "$ref": "#/definitions/UUID"
+        },
+        "order_id": {
+          "$ref": "#/definitions/UUID"
+        },
+        "location": {
+          "$ref": "#/definitions/LatLng"
+        },
+        "speed_kmh": {
+          "type": "number",
+          "minimum": 0
+        },
+        "battery_level": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "timestamp": {
+          "$ref": "#/definitions/Timestamp"
+        }
+      },
+      "required": [
+        "courier_id",
+        "location",
+        "timestamp"
+      ]
+    }
+  }
+}
